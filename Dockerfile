@@ -1,14 +1,15 @@
 # Single image: the React app is built in the first stage and served by the FastAPI app.
+# Images come from the AWS mirror of the official Docker library images (same images, no Docker Hub rate limits).
 # On start the container migrates the schema, runs the offline demo once (synthetic sample data,
 # three backtests, robustness checks), then serves on :8000. No network access is needed at runtime.
-FROM node:22-slim AS web
+FROM public.ecr.aws/docker/library/node:22-slim AS web
 WORKDIR /web
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci --ignore-scripts
 COPY frontend/ ./
 RUN npm run build
 
-FROM python:3.12-slim
+FROM public.ecr.aws/docker/library/python:3.12-slim
 ARG GIT_SHA=""
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \

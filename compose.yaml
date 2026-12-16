@@ -2,7 +2,7 @@
 # App: http://localhost:8000   (synthetic data only; research tool, no trading)
 services:
   db:
-    image: postgres:16
+    image: public.ecr.aws/docker/library/postgres:16
     environment:
       POSTGRES_USER: finrisk
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}

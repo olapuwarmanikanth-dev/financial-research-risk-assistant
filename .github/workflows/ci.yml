@@ -18,7 +18,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:16
+        image: public.ecr.aws/docker/library/postgres:16
         env:
           POSTGRES_PASSWORD: postgres
           POSTGRES_DB: finrisk_test
@@ -87,7 +87,7 @@ jobs:
     needs: [backend, frontend]
     services:
       postgres:
-        image: postgres:16
+        image: public.ecr.aws/docker/library/postgres:16
         env:
           POSTGRES_PASSWORD: postgres
           POSTGRES_DB: finrisk_e2e
@@ -172,5 +172,5 @@ jobs:
           fetch-depth: 0
       - name: gitleaks detect (full history)
         run: >-
-          docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:v8.24.3
+          docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.24.3
           detect --source /repo --config /repo/.gitleaks.toml --redact --verbose --exit-code 1
