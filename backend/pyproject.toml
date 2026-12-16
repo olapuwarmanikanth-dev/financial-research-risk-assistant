@@ -1,0 +1,56 @@
+[project]
+name = "finrisk"
+version = "0.1.0"
+description = "Read-only financial research and risk analysis over historical (synthetic) data. Educational; not financial advice."
+requires-python = ">=3.12,<3.13"
+license = { text = "MIT" }
+dependencies = [
+  "fastapi>=0.115",
+  "uvicorn[standard]>=0.32",
+  "psycopg[binary,pool]>=3.2",
+  "pandas>=2.2",
+  "numpy>=2.0",
+  "pydantic-settings>=2.6",
+  "python-multipart>=0.0.18",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.3", "httpx>=0.28", "ruff>=0.8", "mypy>=1.13", "pandas-stubs>=2.2"]
+# Optional LLM summary adapter (off by default; never needed for tests, CI or the demo).
+llm = ["anthropic>=0.70"]
+
+[project.scripts]
+finrisk = "finrisk.cli:main"
+
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["finrisk*"]
+
+[tool.ruff]
+line-length = 140
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S", "SIM"]
+# S608: SQL text is fixed; values are bound parameters. S603/S607: `git rev-parse` for the code version.
+ignore = ["S101", "S608", "B008", "S603", "S607"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S105", "S106", "S311"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+plugins = ["pydantic.mypy"]
+exclude = ["tests/"]
+
+[[tool.mypy.overrides]]
+module = ["psycopg_pool.*", "anthropic.*"]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

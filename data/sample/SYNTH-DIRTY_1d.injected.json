@@ -1,0 +1,62 @@
+[
+  {
+    "kind": "missing_interval",
+    "timestamp": "2024-02-26 09:30:00",
+    "detail": "3 weekday bars removed"
+  },
+  {
+    "kind": "impossible_ohlc",
+    "timestamp": "2024-03-28 09:30:00",
+    "detail": "high below low"
+  },
+  {
+    "kind": "impossible_ohlc",
+    "timestamp": "2024-04-11 09:30:00",
+    "detail": "close above high"
+  },
+  {
+    "kind": "non_finite",
+    "timestamp": "2024-04-25 09:30:00",
+    "detail": "close is NaN"
+  },
+  {
+    "kind": "non_finite",
+    "timestamp": "2024-05-09 09:30:00",
+    "detail": "volume is inf"
+  },
+  {
+    "kind": "zero_volume",
+    "timestamp": "2024-05-23 09:30:00",
+    "detail": "volume is 0 (kept, flagged)"
+  },
+  {
+    "kind": "negative_volume",
+    "timestamp": "2024-06-06 09:30:00",
+    "detail": "volume is negative"
+  },
+  {
+    "kind": "non_positive_price",
+    "timestamp": "2024-06-20 09:30:00",
+    "detail": "open is negative"
+  },
+  {
+    "kind": "invalid_timestamp",
+    "timestamp": "2024-13-45 09:30:00",
+    "detail": "month 13"
+  },
+  {
+    "kind": "duplicate_bar",
+    "timestamp": "2024-08-01 09:30:00",
+    "detail": "exact copy (dropped, flagged)"
+  },
+  {
+    "kind": "conflicting_duplicate",
+    "timestamp": "2024-08-15 09:30:00",
+    "detail": "same timestamp, different volume (both rejected)"
+  },
+  {
+    "kind": "not_sorted",
+    "timestamp": "2024-08-30 09:30:00",
+    "detail": "two rows swapped"
+  }
+]

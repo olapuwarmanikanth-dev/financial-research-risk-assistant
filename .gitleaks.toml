@@ -1,0 +1,3 @@
+# Default gitleaks rules. Test fixtures use obvious placeholder passwords only.
+[extend]
+useDefault = true

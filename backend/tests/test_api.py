@@ -1,0 +1,142 @@
+"""API: import, quality, backtests, traceable metrics, research, reports, input limits."""
+
+from __future__ import annotations
+
+import math
+
+import pandas as pd
+import pytest
+from fastapi.testclient import TestClient
+
+from finrisk import metrics as m
+from finrisk.config import get_settings
+
+
+def test_import_sample_and_quality(client: TestClient) -> None:
+    r = client.post("/api/v1/data/import-sample", json={"which": "dirty"})
+    assert r.status_code == 200
+    body = r.json()
+    assert body["rejected"] == 10 and body["gaps"] == 9 and body["already_loaded"] is False
+    again = client.post("/api/v1/data/import-sample", json={"which": "dirty"}).json()
+    assert again["already_loaded"] is True and again["source_id"] == body["source_id"]
+    q = client.get("/api/v1/data/quality", params={"source_id": body["source_id"]}).json()
+    assert q["summary"]["missing_bars"] == 11
+    assert {i["rule"] for i in q["issues"]} >= {"impossible_ohlc", "conflicting_duplicate", "invalid_timestamp"}
+    assert any(g["missing_bars"] == 3 for g in q["gaps"])
+    src = client.get("/api/v1/data/sources").json()[0]
+    assert src["source_timezone"] == "America/New_York" and "converted to UTC" in src["timezone_conversion"]
+    assert src["is_current"] is True
+
+
+def test_upload_limits_and_validation(client: TestClient) -> None:
+    ok = "timestamp,open,high,low,close,volume\n2024-01-02,10,11,9,10,5\n2024-01-03,10,11,9,10.5,5\n"
+    r = client.post(
+        "/api/v1/data/import",
+        data={"symbol": "test1", "timeframe": "1d", "source_timezone": "UTC"},
+        files={"file": ("../../x.csv", ok)},
+    )
+    assert r.status_code == 200, r.text
+    assert client.get("/api/v1/data/sources").json()[0]["file_name"] == "x.csv"  # path stripped
+    bad_symbol = client.post(
+        "/api/v1/data/import",
+        data={"symbol": "../etc", "timeframe": "1d", "source_timezone": "UTC"},
+        files={"file": ("a.csv", ok)},
+    )
+    assert bad_symbol.status_code == 422
+    not_csv = client.post(
+        "/api/v1/data/import", data={"symbol": "A", "timeframe": "1d", "source_timezone": "UTC"}, files={"file": ("a.exe", ok)}
+    )
+    assert not_csv.status_code == 422
+    bad_zone = client.post(
+        "/api/v1/data/import",
+        data={"symbol": "A", "timeframe": "1d", "source_timezone": "Nowhere/X"},
+        files={"file": ("a.csv", ok)},
+    )
+    assert bad_zone.status_code == 422 and "time zone" in bad_zone.json()["detail"]
+    s = get_settings()
+    limit = s.max_upload_bytes
+    s.max_upload_bytes = 50
+    try:
+        big = client.post(
+            "/api/v1/data/import",
+            data={"symbol": "A", "timeframe": "1d", "source_timezone": "UTC"},
+            files={"file": ("a.csv", ok)},
+        )
+        assert big.status_code == 413
+    finally:
+        s.max_upload_bytes = limit
+
+
+def test_backtest_endpoints_and_assumptions_are_stored(client: TestClient, run_id: int) -> None:
+    run = client.get(f"/api/v1/backtests/{run_id}").json()
+    assert run["assumptions"]["stop_loss_pct"] == 0.1
+    assert run["assumptions"]["execution"].startswith("signal at close")
+    assert run["assumptions"]["mode"].startswith("research only")
+    assert len(run["bars_sha256"]) == 64 and run["processing_version"] == "1"
+    assert run["metrics"]["strategy"]["trade_count"]["value"] > 0
+    assert client.get("/api/v1/backtests").json()[0]["run_id"] == run_id
+    assert client.get("/api/v1/backtests/9999").status_code == 404
+
+
+def test_metrics_are_traceable_to_persisted_trades_and_equity(client: TestClient, run_id: int) -> None:
+    met = client.get(f"/api/v1/metrics/{run_id}").json()["strategy"]
+    trades = pd.DataFrame(client.get(f"/api/v1/trades/{run_id}").json())
+    eq = pd.DataFrame(client.get(f"/api/v1/equity-curve/{run_id}").json())
+    eq.index = pd.to_datetime(eq["ts"], utc=True)
+    assert met["trade_count"]["value"] == len(trades)
+    assert met["win_rate"]["value"] == pytest.approx((trades["net_pnl"] > 0).mean())
+    assert met["expectancy"]["value"] == pytest.approx(trades["net_pnl"].mean())
+    assert met["total_costs"]["value"] == pytest.approx((trades["commission"] + trades["spread_cost"] + trades["slippage_cost"]).sum())
+    curve = m.curve_metrics(eq["equity"], 100_000, 252)
+    for key in ("total_return", "max_drawdown", "sharpe", "volatility"):
+        assert met[key]["value"] == pytest.approx(curve[key])
+    assert met["exposure"]["value"] == pytest.approx((eq["position"] > 0).mean())
+    # Every trade's P&L reconciles with its fills and costs.
+    for t in trades.itertuples():
+        assert t.net_pnl == pytest.approx(t.quantity * (t.exit_price - t.entry_price) - t.commission)
+    assert eq["equity"].iloc[-1] == pytest.approx(100_000 + trades["net_pnl"].sum())
+
+
+def test_backtest_validation(client: TestClient) -> None:
+    client.post("/api/v1/data/import-sample", json={"which": "clean"})
+    assert client.post("/api/v1/backtests", json={"symbol": "SYNTH-A", "strategy": "martingale"}).status_code == 422
+    r = client.post("/api/v1/backtests", json={"symbol": "SYNTH-A", "strategy": "sma_cross", "params": {"fast": 50, "slow": 20}})
+    assert r.status_code == 422 and "fast" in r.json()["detail"]
+    r = client.post("/api/v1/backtests", json={"symbol": "SYNTH-A", "strategy": "sma_cross", "assumptions": {"sizing": "risk_per_trade"}})
+    assert r.status_code == 422
+    assert client.post("/api/v1/backtests", json={"symbol": "NOPE", "strategy": "sma_cross"}).status_code == 404
+    windowed = client.post(
+        "/api/v1/backtests", json={"symbol": "SYNTH-A", "strategy": "breakout", "start": "2020-01-01", "end": "2021-12-31"}
+    )
+    assert windowed.status_code == 201
+    run = client.get(f"/api/v1/backtests/{windowed.json()['run_id']}").json()
+    assert run["period_start"].startswith("2020-01-01") and run["period_end"].startswith("2021-12-31")
+
+
+def test_research_report_and_download(client: TestClient, run_id: int) -> None:
+    r = client.post(f"/api/v1/research/{run_id}", json={"space": {"fast": [10, 20], "slow": [100, 150]}, "bootstrap_samples": 200})
+    assert r.status_code == 201, r.text
+    body = r.json()
+    assert body["split"]["trials"] == 4 and len(body["walk_forward"]["folds"]) >= 3
+    assert client.get(f"/api/v1/research/{run_id}").json()["research_id"] == body["research_id"]
+    too_big = client.post(f"/api/v1/research/{run_id}", json={"space": {"fast": list(range(1, 12)), "slow": list(range(100, 107))}})
+    assert too_big.status_code == 422
+    rep = client.post(f"/api/v1/reports/{run_id}").json()
+    md = client.get(f"/api/v1/reports/{rep['markdown']['report_id']}/download")
+    assert md.status_code == 200 and "attachment" in md.headers["content-disposition"]
+    text = md.text
+    assert "not financial advice" in text and "Order timing" in text and "Research checks" in text
+    html = client.get(f"/api/v1/reports/{rep['html']['report_id']}/download")
+    assert html.headers["content-security-policy"].startswith("default-src 'none'")
+    assert "<script" not in html.text
+    # Deterministic: same stored rows give the same report bytes.
+    again = client.post(f"/api/v1/reports/{run_id}").json()
+    assert again["markdown"]["sha256"] == rep["markdown"]["sha256"]
+
+
+def test_meta_endpoints(client: TestClient) -> None:
+    assert client.get("/api/v1/health").json()["status"] == "ok"
+    s = client.get("/api/v1/settings").json()
+    assert s["llm_provider"] == "none" and "no broker" in s["trading"]
+    assert {i["key"] for i in client.get("/api/v1/indicators").json()} >= {"sma", "ema", "rsi", "atr"}
+    assert all(not math.isnan(len(x["description"])) for x in client.get("/api/v1/strategies").json())
