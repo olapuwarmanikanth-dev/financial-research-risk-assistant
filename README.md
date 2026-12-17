@@ -1,5 +1,7 @@
 # Financial research and risk assistant
 
+**Live demo:** https://finrisk-dn6p.onrender.com
+
 > **Not financial advice.** Educational research tool. All results are hypothetical, computed on historical
 > (in the demo: synthetic) data with the costs shown. Historical performance does not predict future results.
 > There is no broker connection, no live trading, no order placement and no credential storage.
@@ -107,5 +109,5 @@ check, a Docker compose smoke test and a gitleaks scan.
 ## Not done / deferred
 
 - Parquet import: **NOT IMPLEMENTED** (CSV only).
-- Hosted deployment: deferred; nothing is deployed.
+- **Live demo:** https://finrisk-dn6p.onrender.com (one Render free-plan Docker web service, Neon Postgres). Verified 2026-12-17: app loads, `/api/v1/health`, `/api/v1/backtests` and `/api/v1/data/sources` return 200 with synthetic data only. Free-plan services sleep when idle; the first request after a quiet period can take 30–60 seconds.
 - LLM summary: implemented behind a flag but **not run** (no API key used in this project).
