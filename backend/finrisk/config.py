@@ -19,6 +19,10 @@ class Settings(BaseSettings):
     # Upload limits: files are parsed in memory, so both are enforced before parsing.
     max_upload_bytes: int = 5 * 1024 * 1024
     max_upload_rows: int = 200_000
+    # Public-demo protection. Read-only mode refuses user CSV uploads (the bundled samples still load);
+    # every POST is rate limited per client IP. 0 disables the limit.
+    demo_read_only: bool = False
+    write_rate_limit_per_minute: int = 30
     web_dist_dir: Path | None = None
     cors_origins: list[str] = ["http://localhost:5173"]
     # Optional LLM summary adapter. "none" keeps everything deterministic and offline.

@@ -140,3 +140,46 @@ def test_meta_endpoints(client: TestClient) -> None:
     assert s["llm_provider"] == "none" and "no broker" in s["trading"]
     assert {i["key"] for i in client.get("/api/v1/indicators").json()} >= {"sma", "ema", "rsi", "atr"}
     assert all(not math.isnan(len(x["description"])) for x in client.get("/api/v1/strategies").json())
+
+
+def test_read_only_demo_refuses_uploads_but_keeps_samples(client: TestClient) -> None:
+    s = get_settings()
+    s.demo_read_only = True
+    try:
+        assert client.get("/api/v1/settings").json()["uploads_enabled"] is False
+        ok = "timestamp,open,high,low,close,volume\n2024-01-02,10,11,9,10,5\n2024-01-03,10,11,9,10.5,5\n"
+        r = client.post(
+            "/api/v1/data/import",
+            data={"symbol": "A", "timeframe": "1d", "source_timezone": "UTC"},
+            files={"file": ("a.csv", ok)},
+        )
+        assert r.status_code == 403 and "turned off" in r.json()["detail"]
+        assert client.get("/api/v1/data/sources").json() == []
+        assert client.post("/api/v1/data/import-sample", json={"which": "clean"}).status_code == 200
+    finally:
+        s.demo_read_only = False
+    assert client.get("/api/v1/settings").json()["uploads_enabled"] is True
+
+
+def test_writes_are_rate_limited_per_client(client: TestClient) -> None:
+    s = get_settings()
+    limit = s.write_rate_limit_per_minute
+    s.write_rate_limit_per_minute = 3
+    try:
+        codes = [client.post("/api/v1/data/import-sample", json={"which": "clean"}).status_code for _ in range(4)]
+        assert codes == [200, 200, 200, 429]
+        blocked = client.post("/api/v1/backtests", json={})
+        assert blocked.status_code == 429 and int(blocked.headers["Retry-After"]) >= 1
+        assert client.get("/api/v1/data/sources").status_code == 200  # reads are never limited
+    finally:
+        s.write_rate_limit_per_minute = limit
+
+
+def test_write_limiter_window_slides() -> None:
+    from finrisk.api import WriteLimiter
+
+    lim = WriteLimiter()
+    assert [lim.hit("ip", 2, now=t) for t in (0.0, 1.0)] == [0, 0]
+    assert lim.hit("ip", 2, now=2.0) > 0
+    assert lim.hit("other", 2, now=2.0) == 0  # keyed per client
+    assert lim.hit("ip", 2, now=60.5) == 0  # first hit left the window

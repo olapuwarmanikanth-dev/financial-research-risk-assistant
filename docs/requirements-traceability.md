@@ -89,4 +89,5 @@ Status: **DONE** = implemented and covered by a test or CI step; **PARTIAL** = i
 | Metrics traceable to persisted trades and equity; AI cannot invent values | DONE: test_metrics_are_traceable_to_persisted_trades_and_equity, test_llm_reply_with_invented_numbers_is_rejected |
 | No broker execution or live trading | DONE |
 | README: methodology, limitations, licensing, risk notice | DONE |
-| Hosted deployment | NOT DONE (deferred) |
+| Hosted deployment | DONE: https://finrisk-dn6p.onrender.com (Render free plan, Neon Postgres), verified 2026-12-17 (app loads; health, backtests, data sources return 200). Public-demo protection: per-IP write rate limit and `DEMO_READ_ONLY` uploads (test_writes_are_rate_limited_per_client, test_read_only_demo_refuses_uploads_but_keeps_samples) |
+| Architecture diagram, ERD, API docs | DONE: [architecture.md](architecture.md) |

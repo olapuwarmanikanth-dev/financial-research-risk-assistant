@@ -14,3 +14,9 @@ services:
         sync: false
       - key: LLM_PROVIDER
         value: none
+      - key: DEMO_READ_ONLY        # public demo: no user CSV uploads; samples, backtests and reports still work
+        value: "true"
+      - key: WRITE_RATE_LIMIT_PER_MINUTE
+        value: "30"
+      - key: FORWARDED_ALLOW_IPS   # Render's proxy sets X-Forwarded-For, so the limit is per real client
+        value: "*"

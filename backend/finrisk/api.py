@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import re
+import threading
+import time
+from collections import deque
 from collections.abc import Iterator
 from contextlib import asynccontextmanager
 from dataclasses import asdict
@@ -11,7 +14,7 @@ from typing import Annotated, Any, Literal
 
 import pandas as pd
 import psycopg
-from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response
 from psycopg.rows import dict_row
@@ -65,6 +68,57 @@ app.add_middleware(
 )
 
 
+class WriteLimiter:
+    """Sliding one-minute window per client key. In memory: fine for the single free-plan instance."""
+
+    def __init__(self) -> None:
+        self._hits: dict[str, deque[float]] = {}
+        self._lock = threading.Lock()
+
+    def hit(self, key: str, per_minute: int, now: float | None = None) -> int:
+        """Record a request; return 0 if allowed, else the seconds to wait."""
+        now = time.monotonic() if now is None else now
+        with self._lock:
+            q = self._hits.setdefault(key, deque())
+            while q and now - q[0] >= 60:
+                q.popleft()
+            if len(q) >= per_minute:
+                return max(1, int(60 - (now - q[0])) + 1)
+            q.append(now)
+            if len(self._hits) > 10_000:  # bound memory under many distinct clients
+                self._hits = {k: v for k, v in self._hits.items() if v and now - v[-1] < 60}
+            return 0
+
+    def reset(self) -> None:
+        with self._lock:
+            self._hits.clear()
+
+
+write_limiter = WriteLimiter()
+UPLOAD_PATH = "/api/v1/data/import"
+
+
+@app.middleware("http")
+async def protect_writes(request: Request, call_next: Any) -> Any:
+    if request.method == "POST" and request.url.path.startswith("/api/"):
+        s = get_settings()
+        if s.demo_read_only and request.url.path == UPLOAD_PATH:
+            return JSONResponse(
+                status_code=403,
+                content={"detail": "Uploads are turned off on this public demo. Run the project locally to import your own data."},
+            )
+        if s.write_rate_limit_per_minute > 0:
+            key = request.client.host if request.client else "unknown"
+            wait = write_limiter.hit(key, s.write_rate_limit_per_minute)
+            if wait:
+                return JSONResponse(
+                    status_code=429,
+                    content={"detail": "Too many requests. Please wait a moment and try again."},
+                    headers={"Retry-After": str(wait)},
+                )
+    return await call_next(request)
+
+
 @app.exception_handler(LookupError)
 def not_found(_: Any, exc: LookupError) -> JSONResponse:
     return JSONResponse(status_code=404, content={"detail": str(exc).strip("'")})
@@ -91,6 +145,7 @@ def settings_info() -> dict[str, Any]:
         "llm_provider": s.llm_provider,
         "max_upload_bytes": s.max_upload_bytes,
         "max_upload_rows": s.max_upload_rows,
+        "uploads_enabled": not s.demo_read_only,
         "risk_notice": report.RISK_NOTICE,
         "trading": "none: no broker connection, no order placement, no credential storage",
     }

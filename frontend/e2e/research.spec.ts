@@ -84,8 +84,10 @@ test("a new backtest with a stop and risk-based sizing saves and opens", async (
 test("run detail is usable on a phone @mobile", async ({ page }) => {
   await page.goto("/runs/1");
   await expect(page.getByRole("heading", { name: /Run 1/ })).toBeVisible();
-  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-  expect(overflow).toBeLessThanOrEqual(1);
+  // Charts size themselves after first paint (ResizeObserver), so wait for the layout to settle.
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth))
+    .toBeLessThanOrEqual(1);
   // Charts must fit their card (cards clip, so page overflow alone would not catch it).
   for (const chart of await page.locator(".chart svg[role=img]").all()) {
     const [svg, card] = await Promise.all([chart.boundingBox(), chart.locator("xpath=ancestor::*[contains(@class,'card')][1]").boundingBox()]);

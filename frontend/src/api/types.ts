@@ -166,4 +166,4 @@ export interface Research {
 export interface Citation { ref: string; table: string; keys: string[]; period: string }
 export interface Answer { answer: string; citations: Citation[]; refused: boolean; source: "deterministic" | "llm"; note: string | null }
 export interface ReportIds { markdown: { report_id: number; sha256: string }; html: { report_id: number; sha256: string } }
-export interface Settings { llm_provider: "none" | "anthropic"; max_upload_bytes: number; max_upload_rows: number; risk_notice: string; trading: string }
+export interface Settings { llm_provider: "none" | "anthropic"; max_upload_bytes: number; max_upload_rows: number; uploads_enabled?: boolean; risk_notice: string; trading: string }

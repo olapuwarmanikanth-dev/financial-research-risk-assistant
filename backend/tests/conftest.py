@@ -42,7 +42,9 @@ def sample_dir(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 @pytest.fixture
 def client(db: psycopg.Connection, sample_dir: Path) -> Iterator[TestClient]:
-    from finrisk.api import app, get_conn
+    from finrisk.api import app, get_conn, write_limiter
+
+    write_limiter.reset()
 
     db.autocommit = True
     settings = get_settings()

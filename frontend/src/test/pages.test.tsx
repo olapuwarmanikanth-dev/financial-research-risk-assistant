@@ -167,6 +167,16 @@ describe("data & quality", () => {
     expect(await screen.findByText("missing columns: volume")).toBeInTheDocument();
     expect(screen.getByRole("alert")).toHaveTextContent("The file was not imported");
   });
+
+  it("hides the upload form on a read-only demo but keeps the samples", async () => {
+    mockApi({
+      "GET /api/v1/settings": { llm_provider: "none", max_upload_bytes: 5242880, max_upload_rows: 200000, uploads_enabled: false, risk_notice: "x", trading: "none" },
+    });
+    renderAt("/data");
+    expect(await screen.findByText(/CSV uploads are turned off on this public demo/)).toBeInTheDocument();
+    expect(screen.queryByRole("form", { name: "Upload a CSV" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Load synthetic sample" })).toBeEnabled();
+  });
 });
 
 describe("backtest form", () => {
@@ -199,7 +209,8 @@ describe("run detail", () => {
     expect(screen.getByText("Order timing").nextSibling).toHaveTextContent("signal at close of bar t, fill at open of bar t+1");
     expect(screen.getByText("Mode").nextSibling).toHaveTextContent("research only");
     const trades = await screen.findByRole("heading", { name: "Trades" });
-    expect(trades.parentElement).toHaveTextContent("4,889.20");
+    // The heading renders before the trades request resolves; wait for the table itself.
+    await waitFor(() => expect(trades.parentElement).toHaveTextContent("4,889.20"));
     expect(await screen.findByRole("img", { name: "Equity of the strategy and of buy and hold over time" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Run checks" })).toBeInTheDocument();
   });

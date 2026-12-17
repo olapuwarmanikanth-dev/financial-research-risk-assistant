@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { get, post, postForm } from "../api/client";
-import type { ImportResult, Quality, Source } from "../api/types";
+import type { ImportResult, Quality, Settings, Source } from "../api/types";
 import { ChartCard } from "../charts/ChartCard";
 import { SeriesChart } from "../charts/SeriesChart";
 import { Empty, ErrorState, Loading, StatusPill } from "../components/States";
@@ -14,6 +14,8 @@ interface Bars {
 
 export function Data() {
   const sources = useAsync(() => get<Source[]>("/api/v1/data/sources"), []);
+  const settings = useAsync(() => get<Settings>("/api/v1/settings"), []);
+  const uploadsEnabled = settings.data?.uploads_enabled !== false;
   const [selected, setSelected] = useState<number | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -64,42 +66,48 @@ export function Data() {
             Load sample with known defects
           </button>
         </div>
-        <form onSubmit={upload} aria-label="Upload a CSV">
-          <fieldset className="group">
-            <legend>Or upload a CSV (timestamp, open, high, low, close, volume)</legend>
-            <div className="form-grid">
-              <label className="field">
-                File (.csv)
-                <input type="file" name="file" accept=".csv,text/csv" required />
-              </label>
-              <label className="field">
-                Symbol
-                <input type="text" name="symbol" required pattern="[A-Za-z0-9][A-Za-z0-9._\-]{0,19}" placeholder="MYDATA" />
-              </label>
-              <label className="field">
-                Timeframe
-                <select name="timeframe" defaultValue="1d">
-                  <option value="1d">1 day (weekday calendar)</option>
-                  <option value="1h">1 hour (24x7 calendar)</option>
-                </select>
-              </label>
-              <label className="field">
-                Time zone of naive timestamps
-                <input type="text" name="source_timezone" required defaultValue="America/New_York" />
-              </label>
-              <label className="field">
-                Data licence / source note
-                <input type="text" name="license_note" maxLength={300} placeholder="Where the data came from and its terms" />
-              </label>
-            </div>
-            <div className="actions">
-              <button type="submit" className="btn" disabled={busy}>
-                Validate and import
-              </button>
-              <span className="hint">Bar times are the bar open. Stored in UTC; the source zone and conversion are kept.</span>
-            </div>
-          </fieldset>
-        </form>
+        {uploadsEnabled ? (
+          <form onSubmit={upload} aria-label="Upload a CSV">
+            <fieldset className="group">
+              <legend>Or upload a CSV (timestamp, open, high, low, close, volume)</legend>
+              <div className="form-grid">
+                <label className="field">
+                  File (.csv)
+                  <input type="file" name="file" accept=".csv,text/csv" required />
+                </label>
+                <label className="field">
+                  Symbol
+                  <input type="text" name="symbol" required pattern="[A-Za-z0-9][A-Za-z0-9._\-]{0,19}" placeholder="MYDATA" />
+                </label>
+                <label className="field">
+                  Timeframe
+                  <select name="timeframe" defaultValue="1d">
+                    <option value="1d">1 day (weekday calendar)</option>
+                    <option value="1h">1 hour (24x7 calendar)</option>
+                  </select>
+                </label>
+                <label className="field">
+                  Time zone of naive timestamps
+                  <input type="text" name="source_timezone" required defaultValue="America/New_York" />
+                </label>
+                <label className="field">
+                  Data licence / source note
+                  <input type="text" name="license_note" maxLength={300} placeholder="Where the data came from and its terms" />
+                </label>
+              </div>
+              <div className="actions">
+                <button type="submit" className="btn" disabled={busy}>
+                  Validate and import
+                </button>
+                <span className="hint">Bar times are the bar open. Stored in UTC; the source zone and conversion are kept.</span>
+              </div>
+            </fieldset>
+          </form>
+        ) : (
+          <p className="muted small" role="note">
+            CSV uploads are turned off on this public demo. The synthetic samples above still load; run the project locally to import your own data.
+          </p>
+        )}
         {busy && <Loading label="Validating…" />}
         {message && (
           <p role="status" className="notice-inline">

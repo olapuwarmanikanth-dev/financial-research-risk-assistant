@@ -1,6 +1,6 @@
 # Financial research and risk assistant
 
-**Live demo:** https://finrisk-dn6p.onrender.com
+**Live demo:** https://finrisk-dn6p.onrender.com (Render free plan + Neon Postgres, synthetic data only; uploads are turned off on the public demo). Verified 2026-12-17: app loads, health, backtests and data sources return 200. The first request after a quiet period can take 30–60 seconds.
 
 > **Not financial advice.** Educational research tool. All results are hypothetical, computed on historical
 > (in the demo: synthetic) data with the costs shown. Historical performance does not predict future results.
@@ -66,6 +66,7 @@ hold −25.61%), Sharpe 0.92 (0.96), 16 trades. The split test picked fast=30/sl
 ## Methodology and limitations
 
 Full formulas and a hand-checked worked example are in [docs/methodology.md](docs/methodology.md).
+Architecture, data model (ERD) and API reference are in [docs/architecture.md](docs/architecture.md).
 Requirement-by-requirement status is in [docs/requirements-traceability.md](docs/requirements-traceability.md).
 
 Known limitations, stated in every report as well:
@@ -93,14 +94,15 @@ and no credentials are in this repository.
   table for them, and checks that the only outbound network code is the optional LLM adapter.
 - Uploads: size and row limits are enforced before parsing; file names are reduced to their base name; symbols
   must match `[A-Za-z0-9][A-Za-z0-9._-]{0,19}`. Report downloads send `Content-Security-Policy` and `nosniff`.
+- Public demo: every `POST` is rate limited per client IP (`WRITE_RATE_LIMIT_PER_MINUTE`, default 30; `429` + `Retry-After`), and `DEMO_READ_ONLY=true` turns off CSV uploads on the hosted demo while the synthetic samples, backtests and reports keep working.
 - `reset-db` refuses any database whose name does not end in `_test` or `_e2e` unless `--force` is given.
 
 ## Tests
 
 | Suite | Count | What |
 |---|---|---|
-| Backend (pytest, real PostgreSQL) | 72 | indicators by hand, OHLC/time-zone/duplicate validation, every injected defect, hand-calculated trade, stop/target priority, gap fills, no-look-ahead (future bars cannot change past signals or fills), chronological split and leakage, reproducibility, API, assistant grounding, safety scans |
-| Frontend (vitest) | 13 | pages against a mocked API, form payloads, chart ticks and keyboard reading |
+| Backend (pytest, real PostgreSQL) | 75 | indicators by hand, OHLC/time-zone/duplicate validation, every injected defect, hand-calculated trade, stop/target priority, gap fills, no-look-ahead (future bars cannot change past signals or fills), chronological split and leakage, reproducibility, API, assistant grounding, safety scans, demo rate limit and read-only uploads |
+| Frontend (vitest) | 14 | pages against a mocked API, form payloads, chart ticks and keyboard reading |
 | End-to-end (Playwright) | 8 | real API + database: quality report, rejected upload, demo run figures, assistant refusal and citation, report download, new risk-sized backtest, mobile layout |
 
 CI (GitHub Actions) runs all of them offline, plus ruff, mypy (strict), oxlint, tsc, a sample-reproducibility
@@ -109,5 +111,4 @@ check, a Docker compose smoke test and a gitleaks scan.
 ## Not done / deferred
 
 - Parquet import: **NOT IMPLEMENTED** (CSV only).
-- **Live demo:** https://finrisk-dn6p.onrender.com (one Render free-plan Docker web service, Neon Postgres). Verified 2026-12-17: app loads, `/api/v1/health`, `/api/v1/backtests` and `/api/v1/data/sources` return 200 with synthetic data only. Free-plan services sleep when idle; the first request after a quiet period can take 30–60 seconds.
 - LLM summary: implemented behind a flag but **not run** (no API key used in this project).
