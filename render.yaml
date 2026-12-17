@@ -1,0 +1,16 @@
+# Render Blueprint: one Docker web service (free plan) that serves the app and the API.
+# PostgreSQL is external (Neon free tier). On start the container migrates and runs the offline
+# demo once (synthetic data, three backtests, robustness checks). Research only: no broker,
+# no orders, and the optional LLM adapter stays off.
+services:
+  - type: web
+    name: finrisk
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: DATABASE_URL          # postgresql://...?sslmode=require
+        sync: false
+      - key: LLM_PROVIDER
+        value: none
