@@ -183,3 +183,51 @@ def test_write_limiter_window_slides() -> None:
     assert lim.hit("ip", 2, now=2.0) > 0
     assert lim.hit("other", 2, now=2.0) == 0  # keyed per client
     assert lim.hit("ip", 2, now=60.5) == 0  # first hit left the window
+
+
+def test_client_address_ignores_forged_forwarded_entries() -> None:
+    from starlette.requests import Request
+
+    from finrisk.client_ip import UNRESOLVED, client_ip
+
+    def req(*xff: str) -> Request:
+        headers = [(b"x-forwarded-for", v.encode()) for v in xff]
+        return Request({"type": "http", "headers": headers, "client": ("10.0.0.9", 1)})
+
+    proxy = "198.51.100.1"
+    assert client_ip(req("203.0.113.7"), 0) == "10.0.0.9"
+    assert client_ip(req(f"1.1.1.1, 203.0.113.7, {proxy}"), 2) == "203.0.113.7"
+    assert client_ip(req("1.1.1.1", f"203.0.113.7, {proxy}"), 2) == "203.0.113.7"
+    assert client_ip(req(f"garbage, {proxy}"), 2) == UNRESOLVED
+    assert client_ip(req(proxy), 2) == UNRESOLVED
+
+
+def test_forged_forwarded_headers_do_not_reset_the_write_limit(client: TestClient) -> None:
+    """F-14: a new X-Forwarded-For value per request must not give the client a fresh bucket."""
+    s = get_settings()
+    limit, hops = s.write_rate_limit_per_minute, s.trusted_proxy_hops
+    s.write_rate_limit_per_minute, s.trusted_proxy_hops = 3, 2
+    try:
+        codes = [
+            client.post(
+                "/api/v1/data/import-sample",
+                json={"which": "clean"},
+                headers={"X-Forwarded-For": f"10.0.{i}.1, 203.0.113.7, 198.51.100.1"},
+            ).status_code
+            for i in range(5)
+        ]
+        assert codes == [200, 200, 200, 429, 429]
+        other = client.post(
+            "/api/v1/data/import-sample",
+            json={"which": "clean"},
+            headers={"X-Forwarded-For": "203.0.113.8, 198.51.100.1"},
+        )
+        assert other.status_code == 200  # a different real client keeps its own limit
+        s.trusted_proxy_hops = 0  # with no trusted proxy the header is ignored entirely
+        plain = [
+            client.post("/api/v1/data/import-sample", json={"which": "clean"}, headers={"X-Forwarded-For": f"9.9.9.{i}"}).status_code
+            for i in range(4)
+        ]
+        assert plain == [200, 200, 200, 429]
+    finally:
+        s.write_rate_limit_per_minute, s.trusted_proxy_hops = limit, hops

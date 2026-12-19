@@ -40,6 +40,10 @@ export function Layout() {
       <main id="main" className="main">
         <RiskNotice />
         <Outlet />
+        <footer className="app-credit">
+          Created and maintained by Manikanth Olapuwar ·{" "}
+          <a href="https://github.com/olapuwarmanikanth-dev/financial-research-risk-assistant">Source on GitHub</a> · MIT License
+        </footer>
       </main>
     </>
   );

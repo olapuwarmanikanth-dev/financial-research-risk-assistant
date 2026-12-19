@@ -25,6 +25,7 @@ from finrisk import __version__, assistant, report, research, store
 from finrisk import backtest as bt
 from finrisk import indicators as ind
 from finrisk.bars import TIMEFRAMES, ImportRejected, read_bars
+from finrisk.client_ip import client_ip
 from finrisk.config import get_settings
 from finrisk.db import to_psycopg_url
 
@@ -108,7 +109,7 @@ async def protect_writes(request: Request, call_next: Any) -> Any:
                 content={"detail": "Uploads are turned off on this public demo. Run the project locally to import your own data."},
             )
         if s.write_rate_limit_per_minute > 0:
-            key = request.client.host if request.client else "unknown"
+            key = client_ip(request, s.trusted_proxy_hops)
             wait = write_limiter.hit(key, s.write_rate_limit_per_minute)
             if wait:
                 return JSONResponse(

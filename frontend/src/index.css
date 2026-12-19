@@ -201,3 +201,11 @@ textarea, input[type="text"], input[type="number"], input[type="date"], input[ty
 .ask { display: flex; gap: 0.5rem; flex-wrap: wrap; }
 .ask input[type="text"] { flex: 1 1 280px; padding: 0.4rem 0.5rem; border: 1px solid var(--axis); border-radius: 6px; background: var(--surface); color: var(--text); }
 .spaced { margin-top: 1rem; }
+
+.app-credit {
+  margin-top: 2.5rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid rgba(127, 127, 127, 0.2);
+  color: var(--muted);
+  font-size: 0.8rem;
+}

@@ -29,12 +29,13 @@ flowchart LR
 
 ## Public-demo protection
 
-Two settings protect a public deployment:
+Three settings protect a public deployment:
 
 | Setting | Default | Effect |
 |---|---|---|
 | `WRITE_RATE_LIMIT_PER_MINUTE` | `30` | Every `POST /api/...` is limited per client IP over a sliding one-minute window. Over the limit the API returns `429` with `Retry-After`. Reads are never limited. `0` turns the limit off. |
 | `DEMO_READ_ONLY` | `false` | When `true`, `POST /api/v1/data/import` (user CSV upload) returns `403`, and the UI replaces the upload form with a note. The bundled synthetic samples still load; reloading one that is already stored only records a new quality run. Backtests, research checks and reports stay available. |
+| `TRUSTED_PROXY_HOPS` | `0` | How many proxies in front of the API append to `X-Forwarded-For`. The write limit is keyed on the n-th entry from the right (`finrisk/client_ip.py`), because entries further left are chosen by the client and Render's proxy appends rather than replaces. `0` ignores the header and uses the TCP peer; a header that is too short or not an IP address shares one bucket. On Render (client, Cloudflare, Render proxy) `render.yaml` sets `2`. That count is taken from Render's community pages, so check it after each deploy by sending POSTs with a different forged header each time and confirming they still get `429`. |
 
 The hosted demo runs with `DEMO_READ_ONLY=true`. The limiter keeps its state in memory, which suits the single free-plan instance; several instances would need a shared store.
 
@@ -166,3 +167,7 @@ All routes are under `/api/v1` and return JSON unless noted. The interactive Ope
 | POST | `/assistant/ask` | Question about one run, answered only from that run's stored data |
 
 Every `POST` is rate limited (see above). There are no authentication endpoints: the app keeps no accounts and no credentials.
+
+---
+
+Created and maintained by Manikanth Olapuwar. Official repository: https://github.com/olapuwarmanikanth-dev/financial-research-risk-assistant. See [NOTICE](../NOTICE).

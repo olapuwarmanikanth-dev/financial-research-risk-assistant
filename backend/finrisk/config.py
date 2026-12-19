@@ -23,6 +23,9 @@ class Settings(BaseSettings):
     # every POST is rate limited per client IP. 0 disables the limit.
     demo_read_only: bool = False
     write_rate_limit_per_minute: int = 30
+    # Proxies in front of the API that append to X-Forwarded-For (see finrisk/client_ip.py).
+    # 0 ignores the header. Set it only to the number of proxies the deployment really has.
+    trusted_proxy_hops: int = 0
     web_dist_dir: Path | None = None
     cors_origins: list[str] = ["http://localhost:5173"]
     # Optional LLM summary adapter. "none" keeps everything deterministic and offline.

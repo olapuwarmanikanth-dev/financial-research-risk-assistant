@@ -18,5 +18,7 @@ services:
         value: "true"
       - key: WRITE_RATE_LIMIT_PER_MINUTE
         value: "30"
-      - key: FORWARDED_ALLOW_IPS   # Render's proxy sets X-Forwarded-For, so the limit is per real client
-        value: "*"
+      - key: FORWARDED_ALLOW_IPS   # lets uvicorn honour X-Forwarded-Proto behind Render's proxy;
+        value: "*"                 # it is not used to identify clients for rate limiting
+      - key: TRUSTED_PROXY_HOPS    # UNVERIFIED: Render does not document its hop count (2 or 3).
+        value: "2"                 # 2 is the fail-safe lower bound; confirm with a header check before relying on it
